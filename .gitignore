@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# TypeScript build output
+functions/lib/
+
+# Firebase
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+*.local
+
+# Secrets — never commit these
+.env
+.env.*
+service-account.json
+*-key.json
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+*.swp

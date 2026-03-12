@@ -1,0 +1,18 @@
+{
+  "box": {
+    "inputFolderId": "REPLACE_WITH_BOX_INPUT_FOLDER_ID",
+    "processedFolderId": "REPLACE_WITH_BOX_PROCESSED_FOLDER_ID",
+    "errorFolderId": "REPLACE_WITH_BOX_ERROR_FOLDER_ID",
+    "allowedVideoExtensions": [".mp4", ".mov", ".mkv", ".avi", ".webm"]
+  },
+  "deepgram": {
+    "model": "nova-3",
+    "smart_format": true,
+    "diarize": true,
+    "paragraphs": true,
+    "utterances": true,
+    "summarize": "v2",
+    "detect_topics": true,
+    "mip_opt_out": true
+  }
+}
