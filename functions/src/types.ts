@@ -3,6 +3,7 @@ export interface Secrets {
   boxClientSecret: string;
   boxWebhookSignatureKey: string;
   boxJwtConfig: string;
+  boxUserId: string;
   deepgramApiKey: string;
 }
 
@@ -24,8 +25,8 @@ export interface BoxWebhookPayload {
 export type ProcessingStage =
   | 'webhook_validation'
   | 'box_auth'
-  | 'box_download'
-  | 'deepgram_processing'
+  | 'box_move_to_processing'
+  | 'deepgram_transcription'
   | 'markdown_generation'
   | 'box_upload';
 

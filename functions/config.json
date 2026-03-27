@@ -1,8 +1,9 @@
 {
   "box": {
-    "inputFolderId": "REPLACE_WITH_BOX_INPUT_FOLDER_ID",
-    "processedFolderId": "REPLACE_WITH_BOX_PROCESSED_FOLDER_ID",
-    "errorFolderId": "REPLACE_WITH_BOX_ERROR_FOLDER_ID",
+    "inputFolderId": "370797503815",
+    "processingFolderId": "373393645825",
+    "processedFolderId": "370796128331",
+    "errorFolderId": "370796685384",
     "allowedVideoExtensions": [".mp4", ".mov", ".mkv", ".avi", ".webm"]
   },
   "deepgram": {
@@ -12,7 +13,7 @@
     "paragraphs": true,
     "utterances": true,
     "summarize": "v2",
-    "detect_topics": true,
+    "topics": true,
     "mip_opt_out": true
   }
 }

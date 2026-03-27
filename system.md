@@ -20,6 +20,7 @@ Rather than a database or manifest, the location of a file in Box represents its
 ```
 Box Folder Structure:
 ├── /input               ← Webhook watches this folder. Drop videos here.
+├── /processing          ← File moved here immediately on webhook (dedup lock).
 ├── /processed           ← On SUCCESS: video + transcript .md moved/uploaded here.
 └── /errors              ← On FAILURE: video + error .json moved/uploaded here.
 ```
@@ -29,7 +30,7 @@ Box Folder Structure:
 | State | Location | Trigger |
 |---|---|---|
 | Pending | `/input` | File uploaded by user |
-| Processing | `/input` (stays put) | Webhook fires, function begins |
+| Processing | `/processing` | Webhook fires, file moved here immediately (blocks duplicates) |
 | Success | `/processed` | Deepgram returns, MD uploaded, video moved |
 | Failed | `/errors` | Any unrecoverable error; video moved + error JSON written |
 
@@ -49,7 +50,7 @@ Additionally, the Box webhook will be configured with a **file type filter** to 
 
 * **Webhook Validation:** The Firebase function must validate the Box webhook signature on every invocation to ensure the payload genuinely originates from Box.
 * **Deepgram Privacy Lock:** All API calls to Deepgram **must** include `mip_opt_out=true`. This enforces a strict zero-retention policy where audio and transcript data are not stored or used for model training.
-* **In-Memory Processing:** Stream the file directly from the Box download stream to the Deepgram upload stream. The raw video file is never written to Firebase local disk storage.
+* **Zero-Download Processing:** The Cloud Function never downloads the video file. It obtains a pre-signed download URL from Box and passes it to Deepgram, which fetches the file server-to-server at data-center speeds.
 * **Secrets Management:** All credentials are stored in Firebase Secret Manager (via `defineSecret`), never in source code or `config.json`.
 
 ---
@@ -66,7 +67,7 @@ When sending the audio stream to Deepgram, configure the request with the follow
 | `paragraphs` | `true` | Intelligently breaks monologue into readable paragraphs — avoids walls of text natively |
 | `utterances` | `true` | Provides utterance-level timing data for optional timestamps |
 | `summarize` | `v2` | Generates a concise executive summary |
-| `detect_topics` | `true` | Extracts key topics discussed |
+| `topics` | `true` | Extracts key topics discussed |
 | `mip_opt_out` | `true` | Strict data privacy / zero retention |
 
 > **Note:** Verify `mip_opt_out` parameter name and availability against your Deepgram account tier before going to production.
@@ -110,7 +111,7 @@ On any unrecoverable failure, the function will:
 }
 ```
 
-**Stages** that can be reported: `webhook_validation`, `box_auth`, `box_download`, `deepgram_processing`, `markdown_generation`, `box_upload`.
+**Stages** that can be reported: `webhook_validation`, `box_auth`, `box_move_to_processing`, `deepgram_transcription`, `markdown_generation`, `box_upload`.
 
 ---
 
@@ -119,12 +120,13 @@ On any unrecoverable failure, the function will:
 1. **Event Trigger:** A video file (e.g., `presentation.mp4`) is uploaded to the `/input` Box folder.
 2. **Webhook Fired:** Box sends a `FILE.UPLOADED` event payload to the VibeScribe Firebase Cloud Function URL. (Only fires for whitelisted video file extensions.)
 3. **Signature Validation:** The function verifies the Box webhook HMAC signature. Returns `200 OK` immediately on invalid signature.
-4. **Stream Fetch:** The function opens a read stream of the video file from Box via the SDK.
-5. **Deepgram Processing:** The read stream is piped directly to the Deepgram pre-recorded audio API with the full configuration payload. No file is written to disk.
-6. **Parse & Transform:** The Deepgram JSON response is parsed and transformed into a Markdown string per the formatting specification.
-7. **Upload Transcript:** The `.md` file is uploaded to the `/processed` Box folder.
-8. **Move Source Video:** The original video file is moved from `/input` to `/processed` via the Box API.
-9. **Done.** On any exception at any step, jump to the error flow (Section 7).
+4. **Move to Processing:** The file is moved from `/input` to `/processing` immediately. This acts as an atomic dedup lock — if a duplicate webhook fires, the move will fail and the duplicate is discarded.
+5. **Get Download URL:** A pre-signed Box download URL is obtained (valid ~15 minutes, no auth headers required).
+6. **Deepgram Transcription:** The URL is sent to Deepgram's pre-recorded API. Deepgram fetches the file server-to-server from Box's CDN at data-center speeds. No file is downloaded by the Cloud Function.
+7. **Parse & Transform:** The Deepgram JSON response is parsed and transformed into a Markdown string per the formatting specification.
+8. **Upload Transcript:** The `.md` file is uploaded to the `/processed` Box folder.
+9. **Move Source Video:** The original video file is moved from `/processing` to `/processed` via the Box API.
+10. **Done.** On any exception at any step, jump to the error flow (Section 7) — file is moved from `/processing` to `/errors`.
 
 ---
 
@@ -136,6 +138,7 @@ Stores non-secret, environment-specific configuration. Committed to the reposito
 {
   "box": {
     "inputFolderId": "REPLACE_WITH_BOX_FOLDER_ID",
+    "processingFolderId": "REPLACE_WITH_BOX_FOLDER_ID",
     "processedFolderId": "REPLACE_WITH_BOX_FOLDER_ID",
     "errorFolderId": "REPLACE_WITH_BOX_FOLDER_ID",
     "allowedVideoExtensions": [".mp4", ".mov", ".mkv", ".avi", ".webm"]
@@ -147,7 +150,7 @@ Stores non-secret, environment-specific configuration. Committed to the reposito
     "paragraphs": true,
     "utterances": true,
     "summarize": "v2",
-    "detect_topics": true,
+    "topics": true,
     "mip_opt_out": true
   }
 }

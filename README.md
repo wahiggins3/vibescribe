@@ -6,18 +6,29 @@ A serverless pipeline that watches a Box folder for video uploads, transcribes t
 
 ```
 Box /input folder  →  Firebase Cloud Function (2nd Gen)  →  Deepgram Nova-3
-                                                          ↓
-                                          Box /processed or /errors folder
+                           │                                  (fetches file
+                           │  move to /processing             directly from
+                           │  get pre-signed URL              Box CDN)
+                           │                                      ↓
+                           └────────────────────────── Box /processed or /errors
 ```
 
-File location in Box acts as processing state — no database or manifest required.
+The Cloud Function never downloads the video. It gets a pre-signed download URL from Box and passes it to Deepgram, which fetches the file server-to-server at data-center speeds.
 
-| State | Location |
-|---|---|
-| Waiting | `/input` |
-| Processing | `/input` (stays put during processing) |
-| Success | `/processed` (video + `.md` transcript) |
-| Failed | `/errors` (video + `_ERROR.json` report) |
+### Folder-Based State Machine
+
+File location in Box represents processing state — no database or manifest required.
+
+| State | Location | What happened |
+|---|---|---|
+| Pending | `/input` | User dropped a video file |
+| Processing | `/processing` | Webhook fired; file moved here immediately to prevent duplicates |
+| Success | `/processed` | Video + `.md` transcript |
+| Failed | `/errors` | Video + `_ERROR.json` report |
+
+### Duplicate Webhook Handling
+
+Box webhooks use at-least-once delivery, so duplicates are expected. VibeScribe handles this with a **move-first** strategy: the very first action after authentication is moving the file from `/input` to `/processing`. If a second webhook fires for the same file, the move fails (file is already gone) and the duplicate is discarded.
 
 ## Project Structure
 
@@ -25,18 +36,21 @@ File location in Box acts as processing state — no database or manifest requir
 vibescribe/
 ├── firebase.json
 ├── .firebaserc
+├── system.md                 # Design document & architecture spec
 └── functions/
     ├── config.json              # Non-secret config: Box folder IDs, Deepgram params
+    ├── package.json
+    ├── tsconfig.json
     └── src/
         ├── index.ts             # Cloud Function entry point + secret definitions
         ├── types.ts             # Shared TypeScript interfaces
         ├── handlers/
-        │   └── webhookHandler.ts  # Main orchestration logic
+        │   └── webhookHandler.ts  # Pipeline orchestration + dedup logic
         ├── services/
-        │   ├── boxService.ts      # Box API: auth, download, upload, move
-        │   └── deepgramService.ts # Deepgram: stream transcription
+        │   ├── boxService.ts      # Box API: auth, download URL, upload, move
+        │   └── deepgramService.ts # Deepgram: URL-based transcription
         └── utils/
-            └── markdownFormatter.ts  # Deepgram JSON → Markdown
+            └── markdownFormatter.ts  # Deepgram JSON → readable Markdown
 ```
 
 ## Setup
@@ -45,17 +59,20 @@ vibescribe/
 
 - Node.js 20+
 - Firebase CLI: `npm install -g firebase-tools`
-- A Firebase project (Blaze plan required for outbound network calls)
-- A Box app with JWT service account authentication configured
+- A Firebase project on the Blaze plan (required for outbound network calls)
+- A Box app with JWT service account authentication (App + Enterprise Access)
 - A Deepgram account with a Nova-3-enabled API key
 
 ### 2. Configure Box Folders
 
-Create three folders in Box and copy their IDs into `config.json`:
+Create four folders in Box and copy their IDs into `functions/config.json`:
 
-- **Input** — drop videos here to trigger processing
-- **Processed** — successful outputs land here (video + transcript)
-- **Errors** — failed jobs land here (video + error JSON)
+- **input** — drop videos here to trigger processing
+- **processing** — files live here while being transcribed (prevents duplicates)
+- **processed** — successful outputs land here (video + transcript)
+- **errors** — failed jobs land here (video + error JSON)
+
+Make sure the Box JWT service account user has **Editor** access to all four folders (or their shared parent).
 
 Find a folder ID by opening it in Box on the web — it's the number in the URL: `https://app.box.com/folder/123456789`.
 
@@ -65,7 +82,6 @@ In the Box Developer Console, create a webhook on the **input folder** with:
 
 - **Trigger:** `FILE.UPLOADED`
 - **URL:** your Firebase Cloud Function URL (available after first deploy)
-- **File extension filter:** `.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`
 
 ### 4. Store Secrets in Firebase
 
@@ -77,11 +93,12 @@ firebase functions:secrets:set DEEPGRAM_API_KEY
 
 # For JWT config: base64-encode the full JSON from Box Developer Console
 cat box-jwt-config.json | base64 | firebase functions:secrets:set BOX_JWT_CONFIG
+
+# Box service account user ID (for impersonation if needed)
+firebase functions:secrets:set BOX_USER_ID
 ```
 
 ### 5. Set Firebase Project
-
-Update `.firebaserc` with your Firebase project ID, or run:
 
 ```bash
 firebase use --add
@@ -93,25 +110,26 @@ firebase use --add
 cd functions
 npm install
 npm run build
-
 cd ..
 firebase deploy --only functions
 ```
 
-## Local Development
+## Pipeline Flow
 
-```bash
-cd functions
-npm run build:watch   # TypeScript watch mode in one terminal
-
-firebase emulators:start --only functions   # in another terminal
-```
-
-Use `ngrok` or similar to expose the local emulator port for Box webhook testing.
+1. Video uploaded to `/input` in Box
+2. Box webhook fires `FILE.UPLOADED` event
+3. Cloud Function validates request, authenticates with Box
+4. File is **moved** from `/input` to `/processing` (instant — blocks duplicates)
+5. Pre-signed download URL obtained from Box (milliseconds)
+6. URL sent to Deepgram — Deepgram fetches the video server-to-server
+7. Deepgram returns transcription with diarization, summary, and topics
+8. Markdown transcript formatted and uploaded to `/processed`
+9. Video moved from `/processing` to `/processed`
+10. On any error: video moved to `/errors` with a JSON error report
 
 ## Re-processing a Failed File
 
-Move the video from the Box `/errors` folder back to `/input`. The webhook will fire automatically and the pipeline will retry from scratch.
+Move the video from `/errors` back to `/input`. The webhook fires automatically and the pipeline retries from scratch.
 
 ## Secrets Reference
 
@@ -121,6 +139,5 @@ Move the video from the Box `/errors` folder back to `/input`. The webhook will 
 | `BOX_CLIENT_SECRET` | Box app client secret |
 | `BOX_WEBHOOK_SIGNATURE_KEY` | HMAC key for webhook signature validation |
 | `BOX_JWT_CONFIG` | Full Box JWT config JSON, base64-encoded |
+| `BOX_USER_ID` | Box service account user ID |
 | `DEEPGRAM_API_KEY` | Deepgram API key |
-
-> `BOX_DEVELOPER_TOKEN` is for local dev only (expires hourly). Never use in production.

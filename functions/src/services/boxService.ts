@@ -1,7 +1,7 @@
 // box-node-sdk uses `export =` syntax; import with require-style assignment
 import BoxSDK = require('box-node-sdk');
 import BoxClient = require('box-node-sdk/lib/box-client');
-import { Readable } from 'stream';
+import crypto from 'crypto';
 
 /**
  * Creates an authenticated Box client using JWT service account credentials.
@@ -17,38 +17,48 @@ export function createBoxClient(jwtConfigBase64: string): BoxClient {
 }
 
 /**
- * Validates the HMAC-SHA256 signature on an incoming Box webhook request.
- * Box sends signatures in the `box-signature-primary` and `box-signature-secondary` headers.
+ * Validates the Box webhook HMAC-SHA256 signature directly using Node's crypto module.
+ * Box computes: HMAC-SHA256(primaryKey, rawBody + deliveryTimestamp), base64-encoded.
  */
 export function validateWebhookSignature(
   rawBody: Buffer,
   headers: Record<string, string>,
   primaryKey: string
 ): boolean {
+  const sigVersion = headers['box-signature-version'];
+  const sigAlgo = headers['box-signature-algorithm'];
+  const timestamp = headers['box-delivery-timestamp'];
+  const receivedSig = headers['box-signature-primary'];
+
+  if (!sigVersion || !sigAlgo || !timestamp || !receivedSig || !primaryKey) {
+    return false;
+  }
+
+  if (sigVersion !== '1' || sigAlgo !== 'HmacSHA256') {
+    return false;
+  }
+
   try {
-    return BoxSDK.validateWebhookMessage(rawBody, headers, primaryKey);
+    const bodyStr = rawBody.toString('utf8');
+    const hmac = crypto.createHmac('sha256', primaryKey);
+    hmac.update(bodyStr);
+    hmac.update(timestamp);
+    const computed = hmac.digest('base64');
+    return computed === receivedSig;
   } catch {
     return false;
   }
 }
 
 /**
- * Returns a readable stream for downloading a Box file by its ID.
- * The stream is piped directly to Deepgram — the raw file is never written to disk.
+ * Returns a pre-signed download URL for a Box file.
+ * The URL is valid for ~15 minutes and requires no auth headers to fetch.
  */
-export async function downloadFileStream(
+export async function getDownloadUrl(
   client: BoxClient,
   fileId: string
-): Promise<Readable> {
-  return new Promise((resolve, reject) => {
-    client.files.getReadStream(fileId, undefined, (err: Error | null, stream: Readable) => {
-      if (err) {
-        reject(new Error(`Box download failed for file ${fileId}: ${err.message}`));
-      } else {
-        resolve(stream);
-      }
-    });
-  });
+): Promise<string> {
+  return client.files.getDownloadURL(fileId);
 }
 
 /**
