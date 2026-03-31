@@ -23,19 +23,16 @@ export async function handleWebhook(
     return;
   }
 
-  // TEMPORARY: Signature validation bypassed for pipeline testing.
-  // Re-enable before going to production.
-  // const isValid = validateWebhookSignature(
-  //   req.rawBody,
-  //   req.headers as Record<string, string>,
-  //   secrets.boxWebhookSignatureKey
-  // );
-  // if (!isValid) {
-  //   console.warn('VibeScribe: Invalid webhook signature — request rejected');
-  //   res.status(401).send('Unauthorized');
-  //   return;
-  // }
-  console.warn('VibeScribe: Signature validation bypassed — pipeline test mode');
+  const isValid = validateWebhookSignature(
+    req.rawBody,
+    req.headers as Record<string, string>,
+    secrets.boxWebhookSignatureKey
+  );
+  if (!isValid) {
+    console.warn('VibeScribe: Invalid webhook signature — request rejected');
+    res.status(401).send('Unauthorized');
+    return;
+  }
 
   const payload = req.body as BoxWebhookPayload;
 
