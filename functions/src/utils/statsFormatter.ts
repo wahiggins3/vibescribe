@@ -11,8 +11,13 @@ export interface PipelineStats {
   pipelineEndMs: number;
 }
 
+export interface CrossLink {
+  label: string;
+  url: string;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function formatStatsComment(deepgramResult: any, stats: PipelineStats): string {
+export function formatStatsComment(deepgramResult: any, stats: PipelineStats, crossLink?: CrossLink): string {
   const metadata = deepgramResult?.metadata;
   const results = deepgramResult?.results;
 
@@ -49,6 +54,11 @@ export function formatStatsComment(deepgramResult: any, stats: PipelineStats): s
     `Processed:          ${new Date(stats.pipelineEndMs).toISOString()}`,
     `Request ID:         ${requestId}`,
   ];
+
+  if (crossLink) {
+    lines.push('');
+    lines.push(`🔗 ${crossLink.label}: ${crossLink.url}`);
+  }
 
   return lines.join('\n');
 }

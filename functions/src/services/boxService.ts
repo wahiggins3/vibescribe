@@ -75,15 +75,17 @@ export async function createFolder(
 
 /**
  * Uploads a UTF-8 text file (Markdown or JSON) to the specified Box folder.
+ * Returns the uploaded file's ID.
  */
 export async function uploadTextFile(
   client: BoxClient,
   parentFolderId: string,
   fileName: string,
   content: string
-): Promise<void> {
+): Promise<string> {
   const buffer = Buffer.from(content, 'utf8');
-  await client.files.uploadFile(parentFolderId, fileName, buffer);
+  const result = await client.files.uploadFile(parentFolderId, fileName, buffer);
+  return result.entries[0].id;
 }
 
 /**
@@ -107,6 +109,24 @@ export async function getFileSize(
 ): Promise<number> {
   const file = await client.files.get(fileId, { fields: 'size' });
   return file.size;
+}
+
+/**
+ * Creates a company-scoped shared link on a Box file.
+ * Returns the shared link URL. Access is restricted to authenticated
+ * users within the enterprise (not public).
+ */
+export async function createSharedLink(
+  client: BoxClient,
+  fileId: string
+): Promise<string> {
+  const file = await client.files.update(fileId, {
+    shared_link: {
+      access: 'company',
+      permissions: { can_download: true, can_view: true },
+    },
+  });
+  return file.shared_link.url;
 }
 
 /**

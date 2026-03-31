@@ -10,6 +10,7 @@ import {
   createFolder,
   uploadTextFile,
   moveFile,
+  createSharedLink,
   addComment,
 } from '../services/boxService';
 import { transcribeUrl } from '../services/deepgramService';
@@ -108,12 +109,12 @@ export async function handleWebhook(
     const subFolderId = await createFolder(boxClient, config.box.processedFolderId, baseName);
 
     console.log(`VibeScribe: Uploading "${markdownFileName}" to /processed/${baseName}`);
-    await uploadTextFile(boxClient, subFolderId, markdownFileName, markdownContent);
+    const transcriptFileId = await uploadTextFile(boxClient, subFolderId, markdownFileName, markdownContent);
 
     console.log(`VibeScribe: Moving "${fileName}" to /processed/${baseName}`);
     await moveFile(boxClient, fileId, subFolderId);
 
-    // ── POST STATS COMMENT ON VIDEO FILE ──────────────────────────────
+    // ── SHARED LINKS + STATS COMMENTS ON BOTH FILES ───────────────────
     const pipelineEndMs = Date.now();
     const stats: PipelineStats = {
       fileSizeBytes,
@@ -123,11 +124,28 @@ export async function handleWebhook(
       pipelineEndMs,
     };
     try {
-      const comment = formatStatsComment(deepgramResult, stats);
-      await addComment(boxClient, fileId, comment);
-      console.log(`VibeScribe: Stats comment posted on "${fileName}"`);
+      const [transcriptLink, videoLink] = await Promise.all([
+        createSharedLink(boxClient, transcriptFileId),
+        createSharedLink(boxClient, fileId),
+      ]);
+
+      const videoComment = formatStatsComment(deepgramResult, stats, {
+        label: 'Transcript',
+        url: transcriptLink,
+      });
+      const transcriptComment = formatStatsComment(deepgramResult, stats, {
+        label: 'Source Video',
+        url: videoLink,
+      });
+
+      await Promise.all([
+        addComment(boxClient, fileId, videoComment),
+        addComment(boxClient, transcriptFileId, transcriptComment),
+      ]);
+
+      console.log(`VibeScribe: Stats comments posted on video and transcript`);
     } catch (commentErr: unknown) {
-      console.warn(`VibeScribe: Failed to post stats comment (non-fatal): ${toErrorMessage(commentErr)}`);
+      console.warn(`VibeScribe: Failed to post stats comments (non-fatal): ${toErrorMessage(commentErr)}`);
     }
 
     console.log(`VibeScribe: Pipeline complete for "${fileName}"`);
