@@ -6,12 +6,15 @@ import {
   createBoxClient,
   validateWebhookSignature,
   getDownloadUrl,
+  getFileSize,
   createFolder,
   uploadTextFile,
   moveFile,
+  addComment,
 } from '../services/boxService';
 import { transcribeUrl } from '../services/deepgramService';
 import { formatMarkdown } from '../utils/markdownFormatter';
+import { formatStatsComment, PipelineStats } from '../utils/statsFormatter';
 import config from '../../config.json';
 
 export async function handleWebhook(
@@ -65,32 +68,33 @@ export async function handleWebhook(
   let stage: ProcessingStage = 'box_auth';
 
   try {
+    const pipelineStartMs = Date.now();
     console.log(`VibeScribe: Starting pipeline for "${fileName}" (id: ${fileId})`);
 
     const boxClient = createBoxClient(secrets.boxJwtConfig);
 
     // ── MOVE-FIRST DEDUP ──────────────────────────────────────────────
-    // Move file to /processing immediately. If another webhook instance
-    // already moved it, the API call will fail and we bail out.
     stage = 'box_move_to_processing';
     try {
       await moveFile(boxClient, fileId, config.box.processingFolderId);
       console.log(`VibeScribe: Moved "${fileName}" to /processing folder`);
     } catch (moveErr: unknown) {
-      // File already moved by another webhook instance — nothing to do
       console.log(`VibeScribe: File "${fileName}" already moved — skipping duplicate (${toErrorMessage(moveErr)})`);
       return;
     }
 
-    // ── GET DOWNLOAD URL ──────────────────────────────────────────────
-    console.log(`VibeScribe: Getting Box download URL for "${fileName}"...`);
+    // ── GET FILE SIZE + DOWNLOAD URL ──────────────────────────────────
+    const fileSizeBytes = await getFileSize(boxClient, fileId);
+    console.log(`VibeScribe: Getting Box download URL for "${fileName}" (${(fileSizeBytes / 1024 / 1024).toFixed(1)} MB)...`);
     const downloadUrl = await getDownloadUrl(boxClient, fileId);
     console.log(`VibeScribe: Download URL obtained — sending to Deepgram`);
 
     // ── TRANSCRIBE VIA URL ────────────────────────────────────────────
     stage = 'deepgram_transcription';
+    const deepgramStartMs = Date.now();
     console.log(`VibeScribe: Deepgram transcribing "${fileName}" (server-to-server)...`);
     const deepgramResult = await transcribeUrl(downloadUrl, secrets.deepgramApiKey);
+    const deepgramEndMs = Date.now();
     console.log(`VibeScribe: Deepgram transcription complete for "${fileName}"`);
 
     // ── FORMAT MARKDOWN ───────────────────────────────────────────────
@@ -108,6 +112,23 @@ export async function handleWebhook(
 
     console.log(`VibeScribe: Moving "${fileName}" to /processed/${baseName}`);
     await moveFile(boxClient, fileId, subFolderId);
+
+    // ── POST STATS COMMENT ON VIDEO FILE ──────────────────────────────
+    const pipelineEndMs = Date.now();
+    const stats: PipelineStats = {
+      fileSizeBytes,
+      pipelineStartMs,
+      deepgramStartMs,
+      deepgramEndMs,
+      pipelineEndMs,
+    };
+    try {
+      const comment = formatStatsComment(deepgramResult, stats);
+      await addComment(boxClient, fileId, comment);
+      console.log(`VibeScribe: Stats comment posted on "${fileName}"`);
+    } catch (commentErr: unknown) {
+      console.warn(`VibeScribe: Failed to post stats comment (non-fatal): ${toErrorMessage(commentErr)}`);
+    }
 
     console.log(`VibeScribe: Pipeline complete for "${fileName}"`);
   } catch (err: unknown) {

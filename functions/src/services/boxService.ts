@@ -97,3 +97,25 @@ export async function moveFile(
 ): Promise<void> {
   await client.files.move(fileId, destinationFolderId);
 }
+
+/**
+ * Returns the file size in bytes for the given Box file.
+ */
+export async function getFileSize(
+  client: BoxClient,
+  fileId: string
+): Promise<number> {
+  const file = await client.files.get(fileId, { fields: 'size' });
+  return file.size;
+}
+
+/**
+ * Adds a comment to a Box file.
+ */
+export async function addComment(
+  client: BoxClient,
+  fileId: string,
+  message: string
+): Promise<void> {
+  await client.comments.create(fileId, message);
+}
