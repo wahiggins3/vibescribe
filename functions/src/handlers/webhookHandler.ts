@@ -6,6 +6,7 @@ import {
   createBoxClient,
   validateWebhookSignature,
   getDownloadUrl,
+  createFolder,
   uploadTextFile,
   moveFile,
 } from '../services/boxService';
@@ -97,13 +98,16 @@ export async function handleWebhook(
     const markdownContent = formatMarkdown(fileName, deepgramResult);
     const markdownFileName = `${baseName}_VibeScribe.md`;
 
-    // ── UPLOAD + MOVE TO PROCESSED ────────────────────────────────────
+    // ── CREATE SUBFOLDER + UPLOAD + MOVE TO PROCESSED ─────────────────
     stage = 'box_upload';
-    console.log(`VibeScribe: Uploading "${markdownFileName}" to /processed`);
-    await uploadTextFile(boxClient, config.box.processedFolderId, markdownFileName, markdownContent);
+    console.log(`VibeScribe: Creating subfolder "${baseName}" in /processed`);
+    const subFolderId = await createFolder(boxClient, config.box.processedFolderId, baseName);
 
-    console.log(`VibeScribe: Moving "${fileName}" from /processing to /processed`);
-    await moveFile(boxClient, fileId, config.box.processedFolderId);
+    console.log(`VibeScribe: Uploading "${markdownFileName}" to /processed/${baseName}`);
+    await uploadTextFile(boxClient, subFolderId, markdownFileName, markdownContent);
+
+    console.log(`VibeScribe: Moving "${fileName}" to /processed/${baseName}`);
+    await moveFile(boxClient, fileId, subFolderId);
 
     console.log(`VibeScribe: Pipeline complete for "${fileName}"`);
   } catch (err: unknown) {

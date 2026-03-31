@@ -40,21 +40,25 @@ export function formatMarkdown(originalFileName: string, deepgramResult: any): s
   }
 
   // ── Key Topics ─────────────────────────────────────────────────────────────
+  const MAX_TOPICS = 10;
   const topicSegments: DeepgramTopicSegment[] = results?.topics?.segments ?? [];
-  const allTopics: string[] = [
-    ...new Set(
-      topicSegments
-        .flatMap((seg: DeepgramTopicSegment) =>
-          seg.topics.map((t: DeepgramTopicEntry) => t.topic)
-        )
-        .filter(Boolean)
-    ),
-  ];
+  const topicCounts = new Map<string, number>();
+  for (const seg of topicSegments) {
+    for (const t of seg.topics) {
+      if (t.topic) {
+        topicCounts.set(t.topic, (topicCounts.get(t.topic) ?? 0) + 1);
+      }
+    }
+  }
+  const topTopics = [...topicCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_TOPICS)
+    .map(([topic]) => topic);
 
-  if (allTopics.length > 0) {
+  if (topTopics.length > 0) {
     lines.push('## Key Topics');
     lines.push('');
-    allTopics.forEach((topic) => lines.push(`- ${topic}`));
+    lines.push(topTopics.join(', '));
     lines.push('');
   }
 

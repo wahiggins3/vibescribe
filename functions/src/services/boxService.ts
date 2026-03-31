@@ -62,6 +62,18 @@ export async function getDownloadUrl(
 }
 
 /**
+ * Creates a subfolder inside the given parent folder. Returns the new folder's ID.
+ */
+export async function createFolder(
+  client: BoxClient,
+  parentFolderId: string,
+  folderName: string
+): Promise<string> {
+  const folder = await client.folders.create(parentFolderId, folderName);
+  return folder.id;
+}
+
+/**
  * Uploads a UTF-8 text file (Markdown or JSON) to the specified Box folder.
  */
 export async function uploadTextFile(
