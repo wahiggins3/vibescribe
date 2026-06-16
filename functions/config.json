@@ -4,7 +4,18 @@
     "processingFolderId": "373393645825",
     "processedFolderId": "370796128331",
     "errorFolderId": "370796685384",
-    "allowedVideoExtensions": [".mp4", ".mov", ".mkv", ".avi", ".webm"]
+    "allowedVideoExtensions": [".mp4", ".mov", ".mkv", ".avi", ".webm"],
+    "allowedMediaExtensions": [".mp4", ".mov", ".mkv", ".avi", ".webm", ".mp3", ".m4a", ".wav", ".flac", ".aac", ".ogg"]
+  },
+  "hosting": {
+    "url": "https://vibescribe-86298.web.app"
+  },
+  "sessions": {
+    "ttlMinutes": 15
+  },
+  "openrouter": {
+    "model": "deepseek/deepseek-v3.2",
+    "maxChapters": 8
   },
   "deepgram": {
     "model": "nova-3",

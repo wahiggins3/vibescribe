@@ -5,6 +5,31 @@ export interface Secrets {
   boxJwtConfig: string;
   boxUserId: string;
   deepgramApiKey: string;
+  openrouterApiKey: string;
+}
+
+export interface OAuthSecrets {
+  boxOauthClientId: string;
+  boxOauthClientSecret: string;
+  deepgramApiKey: string;
+  openrouterApiKey: string;
+}
+
+export type VideoAction = 'keep' | 'copy' | 'move';
+
+export interface ProcessOptions {
+  outputFolderId: string | null;
+  videoAction: VideoAction;
+  chaptersEnabled: boolean;
+}
+
+export interface Session {
+  accessToken: string;
+  fileId: string;
+  fileName: string;
+  fileExtension: string;
+  redirectToBoxUrl: string;
+  expiresAtMs: number;
 }
 
 export interface BoxWebhookPayload {

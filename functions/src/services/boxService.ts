@@ -130,12 +130,98 @@ export async function createSharedLink(
 }
 
 /**
- * Adds a comment to a Box file.
+ * Returns the file_version ID for the current version of a Box file.
+ * Required for creating clickable timestamp comments on video files.
+ */
+export async function getFileVersionId(
+  client: BoxClient,
+  fileId: string
+): Promise<string> {
+  const file = await client.files.get(fileId, { fields: 'id,file_version' });
+  if (!file?.file_version?.id) {
+    throw new Error(
+      `Box returned no file_version for file ${fileId} — API returned: ${JSON.stringify(file)}`
+    );
+  }
+  return file.file_version.id;
+}
+
+/**
+ * Adds a comment to a Box file. Returns the comment ID.
  */
 export async function addComment(
   client: BoxClient,
   fileId: string,
   message: string
+): Promise<string> {
+  const comment = await client.comments.create(fileId, message);
+  return comment.id;
+}
+
+/**
+ * Deletes a Box comment by ID.
+ */
+export async function deleteComment(
+  client: BoxClient,
+  commentId: string
 ): Promise<void> {
+  await client.comments.delete(commentId);
+}
+
+/**
+ * Creates a Box SDK client from a user OAuth access token.
+ * Use this for Web App Integration flows where the user has authenticated via OAuth.
+ */
+export function createUserBoxClient(
+  accessToken: string,
+  clientId: string,
+  clientSecret: string
+): BoxClient {
+  const sdk = new BoxSDK({ clientID: clientId, clientSecret: clientSecret });
+  return sdk.getBasicClient(accessToken);
+}
+
+/**
+ * Copies a Box file to a different folder. Returns the new file's ID.
+ */
+export async function copyFile(
+  client: BoxClient,
+  fileId: string,
+  destinationFolderId: string
+): Promise<string> {
+  const copy = await client.files.copy(fileId, destinationFolderId);
+  return copy.id;
+}
+
+/**
+ * Returns the parent folder ID of a Box file.
+ */
+export async function getFileParentFolderId(
+  client: BoxClient,
+  fileId: string
+): Promise<string> {
+  const file = await client.files.get(fileId, { fields: 'id,parent,name' });
+  if (!file?.parent?.id) {
+    throw new Error(
+      `Box returned no parent for file ${fileId} — check OAuth app scopes include root_readwrite or item_readwrite. ` +
+      `API returned: ${JSON.stringify(file)}`
+    );
+  }
+  return file.parent.id;
+}
+
+/**
+ * Posts a clickable timestamp comment on a Box video file.
+ * The #[timestamp:ms,versionId:ver] prefix makes the timestamp
+ * a clickable link in the Box video player.
+ */
+export async function addTimestampComment(
+  client: BoxClient,
+  fileId: string,
+  versionId: string,
+  timestampMs: number,
+  text: string
+): Promise<void> {
+  const message = `#[timestamp:${timestampMs},versionId:${versionId}] ${text}`;
   await client.comments.create(fileId, message);
 }

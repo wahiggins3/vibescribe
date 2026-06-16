@@ -1,21 +1,16 @@
 import path from 'path';
 import { Request } from 'firebase-functions/v2/https';
 import { Response } from 'express';
-import { Secrets, BoxWebhookPayload, ErrorReport, ProcessingStage } from '../types';
+import { Secrets, ErrorReport, ProcessingStage } from '../types';
 import {
   createBoxClient,
   validateWebhookSignature,
-  getDownloadUrl,
-  getFileSize,
   createFolder,
   uploadTextFile,
   moveFile,
-  createSharedLink,
-  addComment,
 } from '../services/boxService';
-import { transcribeUrl } from '../services/deepgramService';
-import { formatMarkdown } from '../utils/markdownFormatter';
-import { formatStatsComment, PipelineStats } from '../utils/statsFormatter';
+import { runTranscriptionPipeline } from '../pipeline/transcriptionPipeline';
+import { BoxWebhookPayload } from '../types';
 import config from '../../config.json';
 
 export async function handleWebhook(
@@ -48,7 +43,6 @@ export async function handleWebhook(
 
   const { id: fileId, name: fileName, parent: { id: sourceFolderId } } = payload.source;
 
-  // Guard: only process files currently in the input folder
   if (sourceFolderId !== config.box.inputFolderId) {
     console.log(`VibeScribe: Ignoring file not in input folder — "${fileName}" (folder: ${sourceFolderId})`);
     res.status(200).send('OK');
@@ -69,97 +63,42 @@ export async function handleWebhook(
   let stage: ProcessingStage = 'box_auth';
 
   try {
-    const pipelineStartMs = Date.now();
     console.log(`VibeScribe: Starting pipeline for "${fileName}" (id: ${fileId})`);
-
     const boxClient = createBoxClient(secrets.boxJwtConfig);
 
     // ── MOVE-FIRST DEDUP ──────────────────────────────────────────────
     stage = 'box_move_to_processing';
     try {
       await moveFile(boxClient, fileId, config.box.processingFolderId);
-      console.log(`VibeScribe: Moved "${fileName}" to /processing folder`);
+      console.log(`VibeScribe: Moved "${fileName}" to /processing`);
     } catch (moveErr: unknown) {
       console.log(`VibeScribe: File "${fileName}" already moved — skipping duplicate (${toErrorMessage(moveErr)})`);
       return;
     }
 
-    // ── GET FILE SIZE + DOWNLOAD URL ──────────────────────────────────
-    const fileSizeBytes = await getFileSize(boxClient, fileId);
-    console.log(`VibeScribe: Getting Box download URL for "${fileName}" (${(fileSizeBytes / 1024 / 1024).toFixed(1)} MB)...`);
-    const downloadUrl = await getDownloadUrl(boxClient, fileId);
-    console.log(`VibeScribe: Download URL obtained — sending to Deepgram`);
-
-    // ── TRANSCRIBE VIA URL ────────────────────────────────────────────
-    stage = 'deepgram_transcription';
-    const deepgramStartMs = Date.now();
-    console.log(`VibeScribe: Deepgram transcribing "${fileName}" (server-to-server)...`);
-    const deepgramResult = await transcribeUrl(downloadUrl, secrets.deepgramApiKey);
-    const deepgramEndMs = Date.now();
-    console.log(`VibeScribe: Deepgram transcription complete for "${fileName}"`);
-
-    // ── FORMAT MARKDOWN ───────────────────────────────────────────────
-    stage = 'markdown_generation';
-    const markdownContent = formatMarkdown(fileName, deepgramResult);
-    const markdownFileName = `${baseName}_VibeScribe.md`;
-
-    // ── CREATE SUBFOLDER + UPLOAD + MOVE TO PROCESSED ─────────────────
+    // ── CREATE OUTPUT SUBFOLDER ───────────────────────────────────────
     stage = 'box_upload';
     console.log(`VibeScribe: Creating subfolder "${baseName}" in /processed`);
     const subFolderId = await createFolder(boxClient, config.box.processedFolderId, baseName);
 
-    console.log(`VibeScribe: Uploading "${markdownFileName}" to /processed/${baseName}`);
-    const transcriptFileId = await uploadTextFile(boxClient, subFolderId, markdownFileName, markdownContent);
-
-    console.log(`VibeScribe: Moving "${fileName}" to /processed/${baseName}`);
-    await moveFile(boxClient, fileId, subFolderId);
-
-    // ── SHARED LINKS + STATS COMMENTS ON BOTH FILES ───────────────────
-    const pipelineEndMs = Date.now();
-    const stats: PipelineStats = {
-      fileSizeBytes,
-      pipelineStartMs,
-      deepgramStartMs,
-      deepgramEndMs,
-      pipelineEndMs,
-    };
-    try {
-      const [transcriptLink, videoLink] = await Promise.all([
-        createSharedLink(boxClient, transcriptFileId),
-        createSharedLink(boxClient, fileId),
-      ]);
-
-      const videoComment = formatStatsComment(deepgramResult, stats, {
-        label: 'Transcript',
-        url: transcriptLink,
-      });
-      const transcriptComment = formatStatsComment(deepgramResult, stats, {
-        label: 'Source Video',
-        url: videoLink,
-      });
-
-      await Promise.all([
-        addComment(boxClient, fileId, videoComment),
-        addComment(boxClient, transcriptFileId, transcriptComment),
-      ]);
-
-      console.log(`VibeScribe: Stats comments posted on video and transcript`);
-    } catch (commentErr: unknown) {
-      console.warn(`VibeScribe: Failed to post stats comments (non-fatal): ${toErrorMessage(commentErr)}`);
-    }
+    // ── CORE PIPELINE ─────────────────────────────────────────────────
+    await runTranscriptionPipeline({
+      client: boxClient,
+      fileId,
+      fileName,
+      outputFolderId: subFolderId,
+      videoAction: 'move',
+      videoDestFolderId: subFolderId,
+      chaptersEnabled: true,
+      deepgramApiKey: secrets.deepgramApiKey,
+      openrouterApiKey: secrets.openrouterApiKey,
+    });
 
     console.log(`VibeScribe: Pipeline complete for "${fileName}"`);
   } catch (err: unknown) {
     const errorMessage = toErrorMessage(err);
     console.error(`VibeScribe: Pipeline failed at stage [${stage}] for "${fileName}": ${errorMessage}`);
-
-    await handleProcessingError({
-      fileId,
-      fileName,
-      stage,
-      errorMessage,
-      jwtConfig: secrets.boxJwtConfig,
-    });
+    await handleProcessingError({ fileId, fileName, stage, errorMessage, jwtConfig: secrets.boxJwtConfig });
   }
 }
 
@@ -187,18 +126,16 @@ async function handleProcessingError(params: {
     };
 
     const errorFileName = `${baseName}_VibeScribe_ERROR.json`;
-
     await uploadTextFile(boxClient, config.box.errorFolderId, errorFileName, JSON.stringify(errorReport, null, 2));
     await moveFile(boxClient, fileId, config.box.errorFolderId);
-
     console.log(`VibeScribe: Moved "${fileName}" to /errors with report "${errorFileName}"`);
   } catch (uploadErr: unknown) {
     console.error('VibeScribe: CRITICAL — failed to write error report or move file:', toErrorMessage(uploadErr));
-    console.error('VibeScribe: Original error was:', errorMessage, 'at stage:', stage);
+    console.error('VibeScribe: Original error was:', params.errorMessage, 'at stage:', params.stage);
   }
 }
 
-function toErrorMessage(err: unknown): string {
+export function toErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
 }

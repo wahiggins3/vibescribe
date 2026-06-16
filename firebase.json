@@ -11,5 +11,18 @@
         "*.local"
       ]
     }
-  ]
+  ],
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      { "source": "/vibescribeCallback", "function": "vibescribeCallback", "region": "us-central1" },
+      { "source": "/vibescribeSession", "function": "vibescribeSession", "region": "us-central1" },
+      { "source": "/vibescribeTrigger", "function": "vibescribeTrigger", "region": "us-central1" }
+    ]
+  }
 }

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VibeScribe</title>
+  <link rel="stylesheet" href="https://cdn01.boxcdn.net/platform/elements/22.0.0/en-US/picker.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">🎙️</span>
+        <div>
+          <h1>VibeScribe</h1>
+          <p class="tagline">AI-Powered Transcription</p>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── Form view ───────────────────────────────────────────── -->
+    <div id="view-form" class="view">
+
+      <div class="file-info">
+        <span class="file-icon" id="file-icon">🎬</span>
+        <span class="file-name" id="file-name">Loading...</span>
+      </div>
+
+      <div class="form-section">
+        <span class="section-label">Save transcript to</span>
+        <div class="radio-group">
+          <label class="radio-option">
+            <input type="radio" name="output" value="same" checked />
+            <span>Same folder as file</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="output" value="custom" />
+            <span>Choose a folder</span>
+          </label>
+        </div>
+
+        <div id="picker-wrapper" class="picker-wrapper hidden">
+          <div id="selected-folder" class="selected-folder hidden">
+            <span id="selected-folder-name"></span>
+            <button id="change-folder-btn" class="link-btn">Change</button>
+          </div>
+          <div id="picker-container"></div>
+        </div>
+      </div>
+
+      <div id="video-action-section" class="form-section hidden">
+        <span class="section-label">Original file</span>
+        <div class="radio-group">
+          <label class="radio-option">
+            <input type="radio" name="video-action" value="keep" checked />
+            <span>Keep in original location</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="video-action" value="copy" />
+            <span>Copy to output folder</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="video-action" value="move" />
+            <span>Move to output folder</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <span class="section-label">Options</span>
+        <label class="toggle-option">
+          <input type="checkbox" id="chapters-toggle" checked />
+          <div>
+            <span>Generate chapter markers</span>
+            <span class="hint">Adds clickable timestamps to the video</span>
+          </div>
+        </label>
+      </div>
+
+      <div class="actions">
+        <button id="transcribe-btn" class="btn-primary" disabled>Transcribe</button>
+        <p id="error-msg" class="error-msg hidden"></p>
+      </div>
+
+    </div>
+
+    <!-- ── Processing view ─────────────────────────────────────── -->
+    <div id="view-processing" class="view hidden">
+      <div class="state-card">
+        <div class="spinner"></div>
+        <h2>Processing Started</h2>
+        <p>Your transcript is being prepared. This usually takes 2–5 minutes. You can close this window — we'll update the file in Box when it's done.</p>
+        <a id="return-to-box-link" href="#" class="btn-secondary">Return to Box</a>
+      </div>
+    </div>
+
+    <!-- ── Error view ──────────────────────────────────────────── -->
+    <div id="view-error" class="view hidden">
+      <div class="state-card">
+        <span class="state-icon">⚠️</span>
+        <h2>Something went wrong</h2>
+        <p id="error-detail"></p>
+        <button onclick="window.location.reload()" class="btn-secondary">Try Again</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="https://cdn01.boxcdn.net/platform/elements/22.0.0/en-US/picker.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
