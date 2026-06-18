@@ -18,21 +18,21 @@
 
   // ── DOM refs ───────────────────────────────────────────────────────────
   const $ = (id) => document.getElementById(id);
-  const fileIconEl        = $('file-icon');
-  const fileNameEl        = $('file-name');
-  const pickerWrapper     = $('picker-wrapper');
-  const pickerContainer   = $('picker-container');
-  const selectedFolderEl  = $('selected-folder');
+  const fileIconEl           = $('file-icon');
+  const fileNameEl           = $('file-name');
+  const pickerWrapper        = $('picker-wrapper');
+  const pickerContainer      = $('picker-container');
+  const selectedFolderEl     = $('selected-folder');
   const selectedFolderNameEl = $('selected-folder-name');
-  const changeFolderBtn   = $('change-folder-btn');
-  const videoActionSection= $('video-action-section');
-  const chaptersToggle    = $('chapters-toggle');
-  const transcribeBtn     = $('transcribe-btn');
-  const errorMsgEl        = $('error-msg');
-  const viewForm          = $('view-form');
-  const viewProcessing    = $('view-processing');
-  const viewError         = $('view-error');
-  const returnLink        = $('return-to-box-link');
+  const changeFolderBtn      = $('change-folder-btn');
+  const videoActionSection   = $('video-action-section');
+  const chaptersToggle       = $('chapters-toggle');
+  const transcribeBtn        = $('transcribe-btn');
+  const errorMsgEl           = $('error-msg');
+  const viewForm             = $('view-form');
+  const viewProcessing       = $('view-processing');
+  const viewError            = $('view-error');
+  const returnLink           = $('return-to-box-link');
 
   // ── Init ───────────────────────────────────────────────────────────────
   function init() {
@@ -44,19 +44,16 @@
     fileNameEl.textContent = FILE_NAME;
     fileIconEl.textContent = AUDIO_EXTS.includes(FILE_EXT) ? '🔊' : '🎬';
 
-    // Set up return link
     if (REDIRECT_URL) {
       returnLink.href = REDIRECT_URL;
     } else {
       returnLink.addEventListener('click', (e) => { e.preventDefault(); window.close(); });
     }
 
-    // Output radio change
     document.querySelectorAll('input[name="output"]').forEach((r) =>
       r.addEventListener('change', handleOutputChange)
     );
 
-    // Change folder button
     changeFolderBtn.addEventListener('click', () => {
       selectedFolderEl.classList.add('hidden');
       pickerContainer.innerHTML = '';
@@ -67,10 +64,7 @@
       openPicker();
     });
 
-    // Transcribe button
     transcribeBtn.addEventListener('click', handleTranscribe);
-
-    // Default "same folder" is already valid
     transcribeBtn.disabled = false;
   }
 
@@ -117,7 +111,6 @@
 
     pickerContainer.innerHTML = '';
 
-    // Box UI Elements — try ContentPicker first, fall back to FilePicker
     const PickerClass = window.Box && (window.Box.ContentPicker || window.Box.FilePicker);
     if (!PickerClass) {
       pickerContainer.innerHTML = '<p class="picker-error">Box folder browser unavailable. Please check your network and try again.</p>';
@@ -139,7 +132,6 @@
 
     picker.addListener('cancel', () => {
       if (!selectedFolderId) {
-        // Revert to "same folder"
         document.querySelector('input[name="output"][value="same"]').checked = true;
         pickerWrapper.classList.add('hidden');
         videoActionSection.classList.add('hidden');
@@ -165,8 +157,8 @@
     transcribeBtn.disabled = true;
     errorMsgEl.classList.add('hidden');
 
-    const outputVal    = document.querySelector('input[name="output"]:checked').value;
-    const videoAction  = document.querySelector('input[name="video-action"]:checked')?.value || 'keep';
+    const outputVal       = document.querySelector('input[name="output"]:checked').value;
+    const videoAction     = document.querySelector('input[name="video-action"]:checked')?.value || 'keep';
     const chaptersEnabled = chaptersToggle.checked;
 
     const body = {
