@@ -2,6 +2,7 @@ import { Request } from 'firebase-functions/v2/https';
 import { Response } from 'express';
 import { db } from '../services/firebaseService';
 import {
+  createBoxClient,
   createUserBoxClient,
   addComment,
   deleteComment,
@@ -18,10 +19,17 @@ interface TriggerBody {
   video_action: VideoAction;
 }
 
+interface AutomateTriggerBody {
+  file_id: string;
+  file_name?: string;
+  output_folder_id?: string | null;
+  chapters_enabled?: boolean;
+}
+
 // ── Session endpoint ───────────────────────────────────────────────────────
 
 export async function handleSession(req: Request, res: Response): Promise<void> {
-  setCorsHeaders(res, 'GET');
+  setCorsHeaders(res, 'GET', req.headers.origin as string | undefined);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
 
   const sessionId = req.query.session as string | undefined;
@@ -55,11 +63,20 @@ export async function handleTrigger(
   deepgramApiKey: string,
   openrouterApiKey: string,
   oauthClientId: string,
-  oauthClientSecret: string
+  oauthClientSecret: string,
+  automateApiKey: string,
+  boxJwtConfig: string
 ): Promise<void> {
-  setCorsHeaders(res, 'POST');
+  setCorsHeaders(res, 'POST', req.headers.origin as string | undefined);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
+
+  // Box Automate HTTPS connector path — API key in header, JWT service account client
+  const incomingApiKey = req.headers['x-vibescribe-key'] as string | undefined;
+  if (incomingApiKey) {
+    await handleAutomateTrigger(req, res, incomingApiKey, automateApiKey, boxJwtConfig, deepgramApiKey, openrouterApiKey);
+    return;
+  }
 
   const body = req.body as TriggerBody;
   const { session_id, output_folder_id, chapters_enabled, video_action } = body;
@@ -136,6 +153,69 @@ export async function handleTrigger(
   }
 }
 
+// ── Box Automate path ─────────────────────────────────────────────────────
+
+async function handleAutomateTrigger(
+  req: Request,
+  res: Response,
+  incomingApiKey: string,
+  automateApiKey: string,
+  boxJwtConfig: string,
+  deepgramApiKey: string,
+  openrouterApiKey: string
+): Promise<void> {
+  if (!automateApiKey || incomingApiKey !== automateApiKey) {
+    res.status(401).json({ error: 'Invalid API key' });
+    return;
+  }
+
+  const body = req.body as AutomateTriggerBody;
+  const { file_id, file_name, output_folder_id, chapters_enabled } = body;
+  if (!file_id) {
+    res.status(400).json({ error: 'Missing file_id' });
+    return;
+  }
+
+  const jwtClient = createBoxClient(boxJwtConfig);
+
+  // Respond immediately — Box Automate marks the step successful on 200
+  res.status(200).json({ status: 'processing', file_id });
+
+  let progressCommentId: string | undefined;
+  try {
+    progressCommentId = await addComment(jwtClient, file_id, '⏳ VibeScribe is processing this file...');
+  } catch {
+    console.warn('VibeScribe automate: Could not post progress comment (non-fatal)');
+  }
+
+  let resolvedOutputFolderId: string;
+  try {
+    resolvedOutputFolderId = output_folder_id ?? await getFileParentFolderId(jwtClient, file_id);
+  } catch (err) {
+    await reportError(jwtClient, file_id, progressCommentId, `Could not access the file: ${toErrorMessage(err)}`);
+    return;
+  }
+
+  try {
+    await runTranscriptionPipeline({
+      client: jwtClient,
+      fileId: file_id,
+      fileName: file_name ?? file_id,
+      outputFolderId: resolvedOutputFolderId,
+      videoAction: 'keep',
+      chaptersEnabled: chapters_enabled !== false,
+      deepgramApiKey,
+      openrouterApiKey,
+      progressCommentId,
+    });
+  } catch (err) {
+    console.error(`VibeScribe automate: Pipeline failed for file "${file_id}": ${toErrorMessage(err)}`);
+    try {
+      await addComment(jwtClient, file_id, `❌ VibeScribe processing failed: ${toErrorMessage(err)}`);
+    } catch { /* can't post error comment */ }
+  }
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 async function reportError(
@@ -152,8 +232,10 @@ async function reportError(
   console.error(`VibeScribe trigger: ${message}`);
 }
 
-function setCorsHeaders(res: Response, allowedMethod: string): void {
-  res.set('Access-Control-Allow-Origin', config.hosting.url);
+function setCorsHeaders(res: Response, allowedMethod: string, origin?: string): void {
+  const allowedOrigins: string[] = (config.hosting as { url: string; allowedOrigins?: string[] }).allowedOrigins ?? [config.hosting.url];
+  const corsOrigin = origin && allowedOrigins.includes(origin) ? origin : allowedOrigins[0];
+  res.set('Access-Control-Allow-Origin', corsOrigin);
   res.set('Access-Control-Allow-Methods', `${allowedMethod}, OPTIONS`);
   res.set('Access-Control-Allow-Headers', 'Content-Type');
 }

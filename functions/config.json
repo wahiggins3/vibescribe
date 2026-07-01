@@ -8,7 +8,11 @@
     "allowedMediaExtensions": [".mp4", ".mov", ".mkv", ".avi", ".webm", ".mp3", ".m4a", ".wav", ".flac", ".aac", ".ogg"]
   },
   "hosting": {
-    "url": "https://vibescribe-86298.web.app"
+    "url": "https://vibescribe-86298.web.app",
+    "allowedOrigins": [
+      "https://vibescribe-86298.web.app",
+      "https://transcribe.terminusgrid.app"
+    ]
   },
   "sessions": {
     "ttlMinutes": 15

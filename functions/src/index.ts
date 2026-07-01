@@ -17,6 +17,9 @@ const OPENROUTER_API_KEY = defineSecret('OPENROUTER_API_KEY');
 const BOX_OAUTH_CLIENT_ID = defineSecret('BOX_OAUTH_CLIENT_ID');
 const BOX_OAUTH_CLIENT_SECRET = defineSecret('BOX_OAUTH_CLIENT_SECRET');
 
+// ── Box Automate HTTPS connector API key ──────────────────────────────────
+const VIBESCRIBE_AUTOMATE_KEY = defineSecret('VIBESCRIBE_AUTOMATE_KEY');
+
 // ── Existing webhook function (unchanged behavior) ────────────────────────
 export const vibescribe = onRequest(
   {
@@ -80,11 +83,18 @@ export const vibescribeSession = onRequest(
 );
 
 // ── Transcription trigger endpoint ────────────────────────────────────────
-// Called by the popup UI when the user clicks Transcribe. Returns 202
-// immediately and runs the transcription pipeline asynchronously.
+// Called by the popup UI (OAuth session path) or Box Automate (API key path).
+// Returns 202/200 immediately and runs the transcription pipeline async.
 export const vibescribeTrigger = onRequest(
   {
-    secrets: [DEEPGRAM_API_KEY, OPENROUTER_API_KEY, BOX_OAUTH_CLIENT_ID, BOX_OAUTH_CLIENT_SECRET],
+    secrets: [
+      DEEPGRAM_API_KEY,
+      OPENROUTER_API_KEY,
+      BOX_OAUTH_CLIENT_ID,
+      BOX_OAUTH_CLIENT_SECRET,
+      VIBESCRIBE_AUTOMATE_KEY,
+      BOX_JWT_CONFIG,
+    ],
     timeoutSeconds: 3600,
     memory: '2GiB',
     region: 'us-central1',
@@ -97,7 +107,9 @@ export const vibescribeTrigger = onRequest(
       DEEPGRAM_API_KEY.value(),
       OPENROUTER_API_KEY.value(),
       BOX_OAUTH_CLIENT_ID.value(),
-      BOX_OAUTH_CLIENT_SECRET.value()
+      BOX_OAUTH_CLIENT_SECRET.value(),
+      VIBESCRIBE_AUTOMATE_KEY.value(),
+      BOX_JWT_CONFIG.value()
     );
   }
 );

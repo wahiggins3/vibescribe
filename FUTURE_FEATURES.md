@@ -1,5 +1,13 @@
 # VibeScribe Future Features
 
+## Box Automate HTTPS Connector Integration
+
+**Status**: Implemented
+
+See [BOX_AUTOMATE_INTEGRATION.md](BOX_AUTOMATE_INTEGRATION.md) for the full setup guide including connector config, body parameters, JSONPath outputs, example workflow, and custom domain setup.
+
+---
+
 ## Box AI Custom Agent for Chapter Generation
 
 **Status**: Planned -- waiting on Box AI Studio agent setup
