@@ -57,9 +57,9 @@ In the Box Workflow Builder, add an **HTTPS Request** outcome and configure it a
 | **Connector** | `transcribe.terminusgrid.app` |
 | **Method** | `POST` |
 | **Endpoint** | `/vibescribeTrigger` |
-| **Authorization** | Custom Header |
-| **Header Key** | `X-VibeScribe-Key` |
-| **Header Value** | *(paste your `VIBESCRIBE_AUTOMATE_KEY` value)* |
+| **Authorization** | No Auth |
+
+> **Why no auth header?** The endpoint sits behind Firebase Hosting rewrites, which strip all custom HTTP headers before the request reaches the Cloud Function. Authentication is handled via the `api_key` field in the request body instead.
 
 ### Request Body
 
@@ -67,6 +67,7 @@ Enable the **Body** toggle and set Content-Type to `application/json`:
 
 ```json
 {
+  "api_key": "<your VIBESCRIBE_AUTOMATE_KEY value>",
   "file_id": "{{trigger.file.id}}",
   "file_name": "{{trigger.file.name}}",
   "chapters_enabled": true,
@@ -80,6 +81,7 @@ Use the Box Automate variable picker (`/` key or `\` key depending on your tenan
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `api_key` | string | Yes | Must match the `VIBESCRIBE_AUTOMATE_KEY` Firebase secret |
 | `file_id` | string | Yes | Box file ID to transcribe |
 | `file_name` | string | No | Display name used in output (falls back to file_id if omitted) |
 | `chapters_enabled` | boolean | No | Generate AI chapter markers (default: `true`) |
@@ -156,7 +158,7 @@ https://vibescribe-86298.web.app/vibescribeTrigger
 | Symptom | What to check |
 |---|---|
 | Builder cannot select connector | `transcribe.terminusgrid.app` not in admin allowlist |
-| HTTP 401 from VibeScribe | `X-VibeScribe-Key` header value doesn't match the stored secret |
+| HTTP 401 from VibeScribe | `api_key` in request body doesn't match the stored `VIBESCRIBE_AUTOMATE_KEY` secret |
 | HTTP 400 from VibeScribe | `file_id` missing from request body |
 | No transcript appears | Check Firebase Cloud Function logs for pipeline errors |
 | Progress comment appears but no transcript | Pipeline may have failed — check file for `❌` error comment |
@@ -169,7 +171,7 @@ https://vibescribe-86298.web.app/vibescribeTrigger
 | | Web App Integration | Folder Webhook | Box Automate |
 |---|---|---|---|
 | **Who triggers it** | Individual user (right-click) | Anyone who drops a file in `/input` | Box Automate workflow (event-driven) |
-| **Auth** | User OAuth token | HMAC-signed webhook | Pre-shared API key |
+| **Auth** | User OAuth token | HMAC-signed webhook | Pre-shared API key (request body) |
 | **Box client** | User's own permissions | JWT service account | JWT service account |
 | **Setup** | Box Developer Console | Box webhook API | Box Admin Console + Automate UI |
 | **Post-processing** | None (VibeScribe posts comments, done) | None | Any Box Automate actions can chain after |

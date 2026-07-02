@@ -69,7 +69,7 @@ Use VibeScribe as an HTTPS step inside any Box Automate workflow. Trigger on fil
 │  Box Automate workflow reaches HTTPS Request step               │
 │       ↓                                                         │
 │  vibescribeTrigger (Cloud Function)                             │
-│    • validates X-VibeScribe-Key header                          │
+│    • validates api_key field in request body                    │
 │    • returns HTTP 200 immediately (Automate continues)          │
 │    • runs pipeline async via JWT service account                │
 │    • Box Automate can chain: notify, tag, route, sign           │
