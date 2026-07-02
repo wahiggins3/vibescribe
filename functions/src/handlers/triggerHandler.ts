@@ -71,8 +71,13 @@ export async function handleTrigger(
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
 
-  // Box Automate HTTPS connector path — API key in header, JWT service account client
-  const incomingApiKey = req.headers['x-vibescribe-key'] as string | undefined;
+  // Box Automate HTTPS connector path — API key via header or request body
+  // Firebase Hosting rewrites strip custom headers, so body is the reliable path.
+  const authHeader = req.headers['authorization'] as string | undefined;
+  const incomingApiKey =
+    (req.headers['x-vibescribe-key'] as string | undefined) ??
+    (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined) ??
+    (req.body?.api_key as string | undefined);
   if (incomingApiKey) {
     await handleAutomateTrigger(req, res, incomingApiKey, automateApiKey, boxJwtConfig, deepgramApiKey, openrouterApiKey);
     return;
@@ -170,7 +175,13 @@ async function handleAutomateTrigger(
   }
 
   const body = req.body as AutomateTriggerBody;
-  const { file_id, file_name, output_folder_id, chapters_enabled } = body;
+  // Box Automate wraps substituted variables in {{}} and sends booleans/nulls as strings
+  const file_id = stripBraces(body.file_id);
+  const file_name = stripBraces(body.file_name);
+  const output_folder_id = body.output_folder_id === 'null' || body.output_folder_id == null
+    ? null : stripBraces(String(body.output_folder_id));
+  const chapters_enabled = body.chapters_enabled !== false && String(body.chapters_enabled) !== 'false';
+
   if (!file_id) {
     res.status(400).json({ error: 'Missing file_id' });
     return;
@@ -238,6 +249,11 @@ function setCorsHeaders(res: Response, allowedMethod: string, origin?: string): 
   res.set('Access-Control-Allow-Origin', corsOrigin);
   res.set('Access-Control-Allow-Methods', `${allowedMethod}, OPTIONS`);
   res.set('Access-Control-Allow-Headers', 'Content-Type');
+}
+
+function stripBraces(value: string | undefined): string | undefined {
+  if (!value) return value;
+  return value.replace(/^\{\{|\}\}$/g, '').trim() || undefined;
 }
 
 function toErrorMessage(err: unknown): string {
