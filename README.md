@@ -327,3 +327,10 @@ On any error: video moved to `/errors` with a JSON error report.
 ## Re-processing a Failed File (Webhook Flow)
 
 Move the video from `/errors` back to `/input`. The webhook fires automatically and the pipeline retries from scratch.
+
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
